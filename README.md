@@ -1,4 +1,4 @@
-# sleeper-playsheet
+# nba-sleeper-playsheet
 
 A daily play sheet for Sleeper NBA lock-in leagues: one web page, saved to
 the iPhone home screen, that lists the players to play today in each of
