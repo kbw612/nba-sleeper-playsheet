@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f7; --card: #fff; --text: #15181c; --muted: #6b7280; --line: #e5e7eb;
+  --accent: #e8590c; --live: #2b8a3e; --warn: #c92a2a;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111418; --card: #1b1f24; --text: #eceff3; --muted: #8b939e; --line: #2a3038; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 24px);
+}
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 4px 8px; }
+h1 { font-size: 24px; margin: 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.actions button, form button {
+  font: inherit; font-size: 20px; border: 0; background: var(--card); color: var(--text);
+  width: 42px; height: 42px; border-radius: 12px; margin-left: 6px;
+}
+form { background: var(--card); border-radius: 14px; padding: 14px; margin: 8px 0; display: grid; gap: 10px; }
+form input#username { font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+form button { width: auto; font-size: 16px; background: var(--accent); color: #fff; padding: 0 16px; margin: 0; }
+label.row { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+#status { padding: 4px; }
+
+section.league { background: var(--card); border-radius: 14px; margin: 12px 0; overflow: hidden; }
+section.league h2 {
+  font-size: 15px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
+  display: flex; justify-content: space-between; gap: 8px;
+}
+section.league h2 .count { color: var(--muted); font-weight: 400; white-space: nowrap; }
+.tag { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; margin-left: 6px; }
+
+.p { display: grid; grid-template-columns: 30px 28px 34px 1fr auto; align-items: center; gap: 6px;
+     padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.p:last-child { border-bottom: 0; }
+.p input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+.p .t { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.p .ini { font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
+.p .name { font-size: 12px; color: var(--muted); min-width: 0; }
+.p .name b { display: block; color: var(--text); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p.done { opacity: .4; }
+.p.done .ini { text-decoration: line-through; }
+.lock { font-size: 15px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 8px; padding: 3px 7px; }
+.badge { font-size: 11px; font-weight: 700; margin-left: 4px; }
+.badge.live { color: var(--live); }
+.badge.inj { color: var(--warn); }
+.badge.final { color: var(--muted); }
+.empty { padding: 10px 14px; color: var(--muted); font-size: 14px; }
+
+details { border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+details summary { padding: 8px 14px; cursor: pointer; }
+details .h { display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px 6px; }
+details .h button { font-size: 12px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 6px; }

@@ -1,0 +1,217 @@
+// Play Sheet: today's playable players for each of your Sleeper NBA leagues.
+// Data: Sleeper public API (leagues, rosters, matchups, weekly game stats) + ESPN scoreboard (tip times).
+// Everything runs in the browser; your checkboxes are stored on this device only.
+
+const SLEEPER = 'https://api.sleeper.app/v1';
+const STATS = 'https://api.sleeper.com/stats/nba';
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+const ESPN_TO_SLEEPER = { UTAH: 'UTA', NY: 'NYK', SA: 'SAS', NO: 'NOP', GS: 'GSW', WSH: 'WAS' };
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+};
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`);
+  return r.json();
+}
+
+// "Today" is the NBA's day, in US Eastern time.
+function etDate(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+const initials = (p) =>
+  ((p.first_name || '?').replace(/[^A-Za-z]/g, '')[0] + (p.last_name || '?').replace(/[^A-Za-z]/g, '')[0]).toLowerCase();
+
+const score = (stats, sc) => Object.entries(stats || {}).reduce((s, [k, v]) => s + (sc[k] || 0) * v, 0);
+const near = (a, b) => Math.abs(a - b) < 0.01;
+
+// Persistent per-device state.
+let ctx = null; // { today, season, week }
+const keyStarted = () => `started:${ctx.today}`;
+const keyLocked = () => `locked:${ctx.season}:${ctx.week}`;
+const keyUnhide = () => `unhide:${ctx.season}:${ctx.week}`;
+const toggleIn = (key, id, on) => {
+  const s = new Set(store.get(key, []));
+  on ? s.add(id) : s.delete(id);
+  store.set(key, [...s]);
+};
+
+async function load() {
+  const username = store.get('username', '');
+  if (!username) { showSetup(); return; }
+  $('status').textContent = 'Loading…';
+  try {
+    const today = etDate();
+    const [state, user, espn] = await Promise.all([
+      getJSON(`${SLEEPER}/state/nba`),
+      getJSON(`${SLEEPER}/user/${encodeURIComponent(username)}`),
+      getJSON(`${ESPN}?dates=${today.replaceAll('-', '')}`),
+    ]);
+    if (!user || !user.user_id) throw new Error(`No Sleeper user "${username}"`);
+    ctx = { today, season: state.season, week: state.week };
+
+    // Today's games by team.
+    const games = {};
+    for (const e of espn.events || []) {
+      const c = e.competitions[0];
+      const st = c.status.type;
+      for (const t of c.competitors) {
+        const ab = ESPN_TO_SLEEPER[t.team.abbreviation] || t.team.abbreviation;
+        games[ab] = { tip: new Date(e.date), state: st.state, detail: st.shortDetail };
+      }
+    }
+
+    const [leagues, weekRows] = await Promise.all([
+      getJSON(`${SLEEPER}/user/${user.user_id}/leagues/nba/${state.season}`),
+      getJSON(`${STATS}/${state.season}/${state.week}?season_type=regular`),
+    ]);
+
+    // Player info + this week's games, from the weekly stats feed.
+    const byPlayer = {};
+    for (const r of weekRows) {
+      const b = (byPlayer[r.player_id] ||= { info: r.player || {}, team: r.team, games: [] });
+      if (r.date >= (b.lastDate || '')) { b.info = r.player || b.info; b.team = r.team || b.team; b.lastDate = r.date; }
+      b.games.push(r);
+    }
+
+    const sheets = await Promise.all(leagues.map(async (lg) => {
+      const [league, rosters, matchups] = await Promise.all([
+        getJSON(`${SLEEPER}/league/${lg.league_id}`),
+        getJSON(`${SLEEPER}/league/${lg.league_id}/rosters`),
+        getJSON(`${SLEEPER}/league/${lg.league_id}/matchups/${state.week}`),
+      ]);
+      const roster = rosters.find((r) => r.owner_id === user.user_id || (r.co_owners || []).includes(user.user_id));
+      if (!roster) return null;
+      const m = (matchups || []).find((x) => x.roster_id === roster.roster_id) || { starters: [], starters_points: [] };
+      return buildLeague(league, roster, m, byPlayer, games);
+    }));
+
+    render(sheets.filter(Boolean));
+    $('sub').textContent = `${username} · week ${ctx.week} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    $('status').textContent = Object.keys(games).length ? '' : 'No NBA games today.';
+  } catch (err) {
+    $('status').textContent = `Couldn't load: ${err.message}`;
+  }
+}
+
+function buildLeague(league, roster, m, byPlayer, games) {
+  const lockIn = league.settings.game_mode === 1;
+  const sc = league.scoring_settings || {};
+  const skip = new Set([...(roster.reserve || []), ...(roster.taxi || [])]);
+  const slotPts = {};
+  (m.starters || []).forEach((pid, i) => { slotPts[pid] = (m.starters_points || [])[i] ?? 0; });
+
+  const rows = [];
+  for (const pid of roster.players || []) {
+    if (skip.has(pid)) continue;
+    const bp = byPlayer[pid];
+    if (!bp) continue; // no game this week at all
+    const g = games[bp.team];
+    if (!g) continue; // not playing today
+    const p = { pid, info: bp.info, team: bp.team, game: g, starter: pid in slotPts };
+
+    // Auto-lock: the slot still shows an earlier game's score even though he has played since.
+    if (lockIn && p.starter && slotPts[pid] !== 0) {
+      const played = bp.games
+        .filter((r) => r.stats && Object.keys(r.stats).length)
+        .map((r) => ({ date: r.date, pts: score(r.stats, sc) }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const match = played.filter((x) => near(x.pts, slotPts[pid])).pop();
+      if (match && played.some((x) => x.date > match.date)) {
+        p.autoLock = `kept ${match.date.slice(5).replace('-', '/')} score ${slotPts[pid]}`;
+      }
+    }
+    rows.push(p);
+  }
+  rows.sort((a, b) => a.game.tip - b.game.tip || (a.info.last_name || '').localeCompare(b.info.last_name || ''));
+  return { id: league.league_id, name: league.name.trim(), lockIn, rows };
+}
+
+function render(leagues) {
+  const showFinal = store.get('showFinal', false);
+  const started = new Set(store.get(keyStarted(), []));
+  const locked = new Set(store.get(keyLocked(), []));
+  const unhide = new Set(store.get(keyUnhide(), []));
+  const main = $('sheet');
+  main.innerHTML = '';
+
+  for (const lg of leagues) {
+    const sec = document.createElement('section');
+    sec.className = 'league';
+    const visible = [], hidden = [];
+    for (const p of lg.rows) {
+      const id = `${lg.id}:${p.pid}`;
+      if (lg.lockIn && locked.has(id)) hidden.push({ p, id, why: 'you marked locked', undo: 'locked' });
+      else if (p.autoLock && !unhide.has(id)) hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
+      else if (p.game.state === 'post' && !showFinal) continue;
+      else visible.push({ p, id });
+    }
+    const left = visible.filter((v) => !started.has(v.id)).length;
+    sec.innerHTML = `<h2><span>${esc(lg.name)}${lg.lockIn ? '' : '<span class="tag">not lock-in</span>'}</span>
+      <span class="count">${left} to go</span></h2>`;
+
+    if (!visible.length) sec.insertAdjacentHTML('beforeend', '<div class="empty">Nobody to play today.</div>');
+    for (const { p, id } of visible) {
+      const row = document.createElement('div');
+      row.className = 'p' + (started.has(id) ? ' done' : '');
+      const h = p.game.tip.getHours() % 12 || 12;
+      const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'
+        : p.game.state === 'post' ? '<span class="badge final">FINAL</span>' : '';
+      const inj = p.info.injury_status ? `<span class="badge inj">${esc(p.info.injury_status)}</span>` : '';
+      row.innerHTML = `<input type="checkbox" ${started.has(id) ? 'checked' : ''} aria-label="started or skipping">
+        <span class="t">${h}</span><span class="ini">${initials(p.info)}</span>
+        <span class="name"><b>${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')}</b>${esc(p.team)}${p.starter ? ' · in lineup' : ''}${badge}${inj}</span>
+        ${lg.lockIn ? '<button class="lock" title="Mark locked for the week">🔒</button>' : '<span></span>'}`;
+      row.querySelector('input').onchange = (e) => { toggleIn(keyStarted(), id, e.target.checked); render(leagues); };
+      const lb = row.querySelector('.lock');
+      if (lb) lb.onclick = () => { toggleIn(keyLocked(), id, true); render(leagues); };
+      sec.appendChild(row);
+    }
+
+    if (hidden.length) {
+      const d = document.createElement('details');
+      d.innerHTML = `<summary>${hidden.length} hidden as locked</summary>`;
+      for (const { p, id, why, undo } of hidden) {
+        const h = document.createElement('div');
+        h.className = 'h';
+        h.innerHTML = `<span>${initials(p.info)} ${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')} — ${esc(why)}</span><button>Show</button>`;
+        h.querySelector('button').onclick = () => {
+          if (undo === 'locked') toggleIn(keyLocked(), id, false); else toggleIn(keyUnhide(), id, true);
+          render(leagues);
+        };
+        d.appendChild(h);
+      }
+      sec.appendChild(d);
+    }
+    main.appendChild(sec);
+  }
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function showSetup() {
+  $('setup').hidden = false;
+  $('username').value = store.get('username', '');
+  $('showFinal').checked = store.get('showFinal', false);
+  $('username').focus();
+}
+
+$('setup').onsubmit = (e) => {
+  e.preventDefault();
+  store.set('username', $('username').value.trim());
+  store.set('showFinal', $('showFinal').checked);
+  $('setup').hidden = true;
+  load();
+};
+$('settings').onclick = () => { $('setup').hidden ? showSetup() : ($('setup').hidden = true); };
+$('refresh').onclick = load;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx) load(); });
+load();

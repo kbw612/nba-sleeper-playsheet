@@ -1,0 +1,9 @@
+{
+  "name": "Play Sheet",
+  "short_name": "Play Sheet",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#111418",
+  "theme_color": "#111418",
+  "icons": [{ "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }]
+}
