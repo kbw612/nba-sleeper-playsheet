@@ -71,15 +71,7 @@ async function load() {
       getJSON(`${STATS}/${state.season}/${state.week}?season_type=regular`),
     ]);
 
-    // Player info + this week's games, from the weekly stats feed.
-    const byPlayer = {};
-    for (const r of weekRows) {
-      const b = (byPlayer[r.player_id] ||= { info: r.player || {}, team: r.team, games: [] });
-      if (r.date >= (b.lastDate || '')) { b.info = r.player || b.info; b.team = r.team || b.team; b.lastDate = r.date; }
-      b.games.push(r);
-    }
-
-    const sheets = await Promise.all(leagues.map(async (lg) => {
+    const mine = (await Promise.all(leagues.map(async (lg) => {
       const [league, rosters, matchups] = await Promise.all([
         getJSON(`${SLEEPER}/league/${lg.league_id}`),
         getJSON(`${SLEEPER}/league/${lg.league_id}/rosters`),
@@ -88,15 +80,48 @@ async function load() {
       const roster = rosters.find((r) => r.owner_id === user.user_id || (r.co_owners || []).includes(user.user_id));
       if (!roster) return null;
       const m = (matchups || []).find((x) => x.roster_id === roster.roster_id) || { starters: [], starters_points: [] };
-      return buildLeague(league, roster, m, byPlayer, games);
-    }));
+      return { league, roster, m };
+    }))).filter(Boolean);
 
-    render(sheets.filter(Boolean));
+    // Names and teams for everyone on your rosters (from Sleeper's player list, cached daily).
+    const players = await loadPlayers(mine.flatMap((x) => x.roster.players || []), today);
+
+    // This week's games per player, from the weekly stats feed. Early in a week the feed
+    // only has a few rows, so it is used for game scores, not for who's on which team.
+    const byPlayer = {};
+    for (const r of weekRows) {
+      const b = (byPlayer[r.player_id] ||= { games: [] });
+      if (r.date >= (b.lastDate || '')) { b.lastDate = r.date; b.team = r.team; b.injury = r.player ? r.player.injury_status : undefined; }
+      b.games.push(r);
+    }
+    for (const [pid, info] of Object.entries(players)) {
+      const b = (byPlayer[pid] ||= { games: [] });
+      b.info = info;
+      b.team = b.team || info.team; // the feed's team wins: it reflects trades sooner
+      if (b.injury !== undefined) b.info = { ...info, injury_status: b.injury }; // feed is fresher
+    }
+
+    render(mine.map(({ league, roster, m }) => buildLeague(league, roster, m, byPlayer, games)));
     $('sub').textContent = `${username} · week ${ctx.week} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     $('status').textContent = Object.keys(games).length ? '' : 'No NBA games today.';
   } catch (err) {
     $('status').textContent = `Couldn't load: ${err.message}`;
   }
+}
+
+// Sleeper asks apps to fetch the full player list (~400 KB) at most once a day, so keep
+// just the rostered players on the phone and refetch only on a new day or a new player.
+async function loadPlayers(ids, today) {
+  const cache = store.get('players', null);
+  if (cache && cache.date === today && ids.every((id) => cache.map[id])) return cache.map;
+  const all = await getJSON(`${SLEEPER}/players/nba`);
+  const map = {};
+  for (const id of new Set(ids)) {
+    const p = all[id];
+    if (p) map[id] = { first_name: p.first_name, last_name: p.last_name, team: p.team, injury_status: p.injury_status };
+  }
+  store.set('players', { date: today, map });
+  return map;
 }
 
 function buildLeague(league, roster, m, byPlayer, games) {
@@ -110,7 +135,7 @@ function buildLeague(league, roster, m, byPlayer, games) {
   for (const pid of roster.players || []) {
     if (skip.has(pid)) continue;
     const bp = byPlayer[pid];
-    if (!bp) continue; // no game this week at all
+    if (!bp || !bp.info) continue; // unknown player
     const g = games[bp.team];
     if (!g) continue; // not playing today
     const p = { pid, info: bp.info, team: bp.team, game: g, starter: pid in slotPts };
