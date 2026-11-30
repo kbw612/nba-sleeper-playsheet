@@ -133,7 +133,6 @@ function buildLeague(league, roster, m, byPlayer, games) {
 }
 
 function render(leagues) {
-  const showFinal = store.get('showFinal', false);
   const started = new Set(store.get(keyStarted(), []));
   const locked = new Set(store.get(keyLocked(), []));
   const unhide = new Set(store.get(keyUnhide(), []));
@@ -148,22 +147,22 @@ function render(leagues) {
       const id = `${lg.id}:${p.pid}`;
       if (lg.lockIn && locked.has(id)) hidden.push({ p, id, why: 'you marked locked', undo: 'locked' });
       else if (p.autoLock && !unhide.has(id)) hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
-      else if (p.game.state === 'post' && !showFinal) continue;
       else visible.push({ p, id });
     }
-    const left = visible.filter((v) => !started.has(v.id)).length;
+    const left = visible.filter((v) => v.p.game.state !== 'post' && !started.has(v.id)).length;
     sec.innerHTML = `<h2><span>${esc(lg.name)}${lg.lockIn ? '' : '<span class="tag">not lock-in</span>'}</span>
       <span class="count">${left} to go</span></h2>`;
 
     if (!visible.length) sec.insertAdjacentHTML('beforeend', '<div class="empty">Nobody to play today.</div>');
     for (const { p, id } of visible) {
       const row = document.createElement('div');
-      row.className = 'p' + (started.has(id) ? ' done' : '');
+      const over = p.game.state === 'post';
+      row.className = 'p' + (over ? ' over' : started.has(id) ? ' done' : '');
       const tip = `${p.game.tip.getHours() % 12 || 12}:${String(p.game.tip.getMinutes()).padStart(2, '0')}`;
       const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'
         : p.game.state === 'post' ? '<span class="badge final">FINAL</span>' : '';
       const inj = p.info.injury_status ? `<span class="badge inj">${esc(p.info.injury_status)}</span>` : '';
-      row.innerHTML = `<input type="checkbox" ${started.has(id) ? 'checked' : ''} aria-label="started or skipping">
+      row.innerHTML = `<input type="checkbox" ${started.has(id) ? 'checked' : ''} ${over ? 'disabled' : ''} aria-label="started or skipping">
         <span class="t">${tip}</span>
         <span class="name"><b>${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')}</b>${esc(p.team)}${p.starter ? ' · in lineup' : ''}${badge}${inj}</span>
         ${lg.lockIn ? '<button class="lock" title="Mark locked for the week">🔒</button>' : '<span></span>'}`;
@@ -197,14 +196,12 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function showSetup() {
   $('setup').hidden = false;
   $('username').value = store.get('username', '');
-  $('showFinal').checked = store.get('showFinal', false);
   $('username').focus();
 }
 
 $('setup').onsubmit = (e) => {
   e.preventDefault();
   store.set('username', $('username').value.trim());
-  store.set('showFinal', $('showFinal').checked);
   $('setup').hidden = true;
   load();
 };
