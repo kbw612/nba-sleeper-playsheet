@@ -35,6 +35,7 @@ let ctx = null; // { today, season, week }
 const keyStarted = () => `started:${ctx.today}`;
 const keyLocked = () => `locked:${ctx.season}:${ctx.week}`;
 const keyUnhide = () => `unhide:${ctx.season}:${ctx.week}`;
+const keyNote = (leagueId) => `note:${ctx.today}:${leagueId}`;
 const toggleIn = (key, id, on) => {
   const s = new Set(store.get(key, []));
   on ? s.add(id) : s.delete(id);
@@ -251,7 +252,18 @@ function render(leagues) {
       }
       sec.appendChild(d);
     }
+
+    // Free-text notes for this league, saved on the phone for today only.
+    const note = document.createElement('textarea');
+    note.className = 'note';
+    note.rows = 1;
+    note.placeholder = 'Notes for today…';
+    note.value = store.get(keyNote(lg.id), '');
+    const grow = () => { note.style.height = 'auto'; note.style.height = `${note.scrollHeight}px`; };
+    note.oninput = () => { store.set(keyNote(lg.id), note.value); grow(); };
+    sec.appendChild(note);
     main.appendChild(sec);
+    grow();
   }
 }
 
@@ -279,9 +291,10 @@ function notesText() {
       .filter(({ p, id }) => p.game.state === 'pre' && !started.has(id))
       .map(({ p }) => [tipTime(p.game.tip), fullName(p), p.game.vs,
         p.decide ? `🔒? ${p.holds}` : '', p.info.injury_status || ''].filter(Boolean).join(' '));
-    if (lines.length) out.push('', lg.name, ...lines);
+    const note = store.get(keyNote(lg.id), '').trim();
+    out.push('', lg.name, ...(lines.length ? lines : ['No one to play tonight']), ...(note ? [note] : []));
   }
-  return out.length > 1 ? out.join('\n') : `${out[0]}\n\nNothing to decide today.`;
+  return out.join('\n');
 }
 
 async function copyForNotes() {

@@ -49,6 +49,12 @@ section.league h2 .count { color: var(--muted); font-weight: 400; white-space: n
 .lock.q { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 details.lineup summary { color: var(--text); font-weight: 600; }
 
+textarea.note {
+  display: block; width: 100%; resize: none; overflow: hidden; border: 0; border-top: 1px solid var(--line);
+  background: none; color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.35; padding: 9px 14px; outline: none;
+}
+textarea.note::placeholder { color: var(--muted); }
+
 #copyBox { background: var(--card); border-radius: 14px; padding: 12px; margin: 8px 0; display: grid; gap: 8px; }
 #copyBox textarea { font: 13px/1.4 ui-monospace, Menlo, monospace; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 8px; }
 #copyBox button { font: inherit; border: 0; border-radius: 10px; padding: 8px; background: var(--accent); color: #fff; }

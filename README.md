@@ -18,8 +18,12 @@ your leagues, sorted by tip-off time (6:00, 7:30, ...).
 - **In lineup** (collapsed): lineup players with nothing to decide.
 - **Hidden as locked**: players you marked 🔒, and lineup players whose slot
   kept an earlier score after they played again. Tap Show to undo.
-- **📋 Copy for Notes**: copies today's lists as plain text for a Notes
-  document, e.g. `8:00 Tyler Herro vs DET 🔒? 23.5 GTD`.
+- **Notes for today**: a text box at the bottom of each league, saved on the
+  phone for that day.
+- **📋 Copy for Notes**: copies every league as plain text for a Notes
+  document: the players still to act on (e.g.
+  `8:00 Tyler Herro vs DET 🔒? 23.5 GTD`, or `No one to play tonight`),
+  followed by that league's notes.
 - Skips IR and taxi players.
 - Your username and checkboxes are saved on the phone only (localStorage).
 
