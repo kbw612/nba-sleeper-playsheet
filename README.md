@@ -2,7 +2,7 @@
 
 A daily play sheet for Sleeper NBA lock-in leagues: one web page, saved to
 the iPhone home screen, that lists the players to play today in each of
-your leagues, sorted by tip-off time (`6 oo` = 6 o'clock, Onyeka Okongwu).
+your leagues, sorted by tip-off time (6:00, 7:30, ...).
 
 - Pulls leagues, rosters and this week's lineup scores from Sleeper's
   public API, per-game stats from Sleeper's stats feed, and tip times from

@@ -27,9 +27,6 @@ function etDate(d = new Date()) {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
-const initials = (p) =>
-  ((p.first_name || '?').replace(/[^A-Za-z]/g, '')[0] + (p.last_name || '?').replace(/[^A-Za-z]/g, '')[0]).toLowerCase();
-
 const score = (stats, sc) => Object.entries(stats || {}).reduce((s, [k, v]) => s + (sc[k] || 0) * v, 0);
 const near = (a, b) => Math.abs(a - b) < 0.01;
 
@@ -162,12 +159,12 @@ function render(leagues) {
     for (const { p, id } of visible) {
       const row = document.createElement('div');
       row.className = 'p' + (started.has(id) ? ' done' : '');
-      const h = p.game.tip.getHours() % 12 || 12;
+      const tip = `${p.game.tip.getHours() % 12 || 12}:${String(p.game.tip.getMinutes()).padStart(2, '0')}`;
       const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'
         : p.game.state === 'post' ? '<span class="badge final">FINAL</span>' : '';
       const inj = p.info.injury_status ? `<span class="badge inj">${esc(p.info.injury_status)}</span>` : '';
       row.innerHTML = `<input type="checkbox" ${started.has(id) ? 'checked' : ''} aria-label="started or skipping">
-        <span class="t">${h}</span><span class="ini">${initials(p.info)}</span>
+        <span class="t">${tip}</span>
         <span class="name"><b>${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')}</b>${esc(p.team)}${p.starter ? ' · in lineup' : ''}${badge}${inj}</span>
         ${lg.lockIn ? '<button class="lock" title="Mark locked for the week">🔒</button>' : '<span></span>'}`;
       row.querySelector('input').onchange = (e) => { toggleIn(keyStarted(), id, e.target.checked); render(leagues); };
@@ -182,7 +179,7 @@ function render(leagues) {
       for (const { p, id, why, undo } of hidden) {
         const h = document.createElement('div');
         h.className = 'h';
-        h.innerHTML = `<span>${initials(p.info)} ${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')} — ${esc(why)}</span><button>Show</button>`;
+        h.innerHTML = `<span>${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')} — ${esc(why)}</span><button>Show</button>`;
         h.querySelector('button').onclick = () => {
           if (undo === 'locked') toggleIn(keyLocked(), id, false); else toggleIn(keyUnhide(), id, true);
           render(leagues);
