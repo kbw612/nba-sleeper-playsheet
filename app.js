@@ -149,14 +149,15 @@ function render(leagues) {
       else if (p.autoLock && !unhide.has(id)) hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
       else visible.push({ p, id });
     }
-    const left = visible.filter((v) => v.p.game.state !== 'post' && !started.has(v.id)).length;
+    // Once a game tips off (live or final) the player can't be changed, so he's greyed out.
+    const left = visible.filter((v) => v.p.game.state === 'pre' && !started.has(v.id)).length;
     sec.innerHTML = `<h2><span>${esc(lg.name)}${lg.lockIn ? '' : '<span class="tag">not lock-in</span>'}</span>
       <span class="count">${left} to go</span></h2>`;
 
     if (!visible.length) sec.insertAdjacentHTML('beforeend', '<div class="empty">Nobody to play today.</div>');
     for (const { p, id } of visible) {
       const row = document.createElement('div');
-      const over = p.game.state === 'post';
+      const over = p.game.state !== 'pre';
       row.className = 'p' + (over ? ' over' : started.has(id) ? ' done' : '');
       const tip = `${p.game.tip.getHours() % 12 || 12}:${String(p.game.tip.getMinutes()).padStart(2, '0')}`;
       const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'

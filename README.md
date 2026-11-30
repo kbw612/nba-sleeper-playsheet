@@ -8,7 +8,7 @@ your leagues, sorted by tip-off time (6:00, 7:30, ...).
   public API, per-game stats from Sleeper's stats feed, and tip times from
   ESPN's scoreboard. No server, no login: it all runs in the browser.
 - Lists every player whose team plays today (skips IR and taxi). Players
-  whose game is over stay on the list, greyed out with the checkbox off.
+  whose game is live or over stay on the list, greyed out with the checkbox off.
 - **Checkbox**: started / not playing (greys the row out for today).
 - **🔒**: mark a player locked for the week (hides him until next week).
 - **Auto-hidden**: a lineup player whose slot still shows an earlier game's
