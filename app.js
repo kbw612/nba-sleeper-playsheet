@@ -60,9 +60,13 @@ async function load() {
     for (const e of espn.events || []) {
       const c = e.competitions[0];
       const st = c.status.type;
+      const abbr = (t) => ESPN_TO_SLEEPER[t.team.abbreviation] || t.team.abbreviation;
       for (const t of c.competitors) {
-        const ab = ESPN_TO_SLEEPER[t.team.abbreviation] || t.team.abbreviation;
-        games[ab] = { tip: new Date(e.date), state: st.state, detail: st.shortDetail };
+        const other = c.competitors.find((o) => o !== t);
+        games[abbr(t)] = {
+          tip: new Date(e.date), state: st.state,
+          vs: `${t.homeAway === 'home' ? 'vs' : '@'} ${other ? abbr(other) : '?'}`,
+        };
       }
     }
 
@@ -138,7 +142,10 @@ function buildLeague(league, roster, m, byPlayer, games) {
     if (!bp || !bp.info) continue; // unknown player
     const g = games[bp.team];
     if (!g) continue; // not playing today
-    const p = { pid, info: bp.info, team: bp.team, game: g, starter: pid in slotPts };
+    const p = { pid, info: bp.info, team: bp.team, game: g, starter: pid in slotPts, holds: slotPts[pid] ?? 0 };
+    // Lock decision: in the lineup, hasn't tipped off, and his slot holds an earlier game's
+    // score. That score stays until he tips off unless you lock it first.
+    p.decide = lockIn && p.starter && g.state === 'pre' && p.holds !== 0;
 
     // Auto-lock: the slot still shows an earlier game's score even though he has played since.
     if (lockIn && p.starter && slotPts[pid] !== 0) {
@@ -157,45 +164,76 @@ function buildLeague(league, roster, m, byPlayer, games) {
   return { id: league.league_id, name: league.name.trim(), lockIn, rows };
 }
 
-function render(leagues) {
+const fullName = (p) => `${p.info.first_name || ''} ${p.info.last_name || ''}`.trim();
+const tipTime = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+// Split a league's players into: main list (bench + lock decisions), in lineup, hidden as locked.
+function groups(lg) {
   const started = new Set(store.get(keyStarted(), []));
   const locked = new Set(store.get(keyLocked(), []));
   const unhide = new Set(store.get(keyUnhide(), []));
+  const g = { main: [], lineup: [], hidden: [], started };
+  for (const p of lg.rows) {
+    const id = `${lg.id}:${p.pid}`;
+    if (lg.lockIn && locked.has(id)) g.hidden.push({ p, id, why: 'you marked locked', undo: 'locked' });
+    else if (p.autoLock && !unhide.has(id)) g.hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
+    else if (!p.starter || p.decide) g.main.push({ p, id });
+    else g.lineup.push({ p, id });
+  }
+  return g;
+}
+
+let lastLeagues = [];
+const openLineups = new Set(); // which "In lineup" lists are expanded (this visit only)
+
+function render(leagues) {
+  lastLeagues = leagues;
   const main = $('sheet');
   main.innerHTML = '';
 
   for (const lg of leagues) {
+    const { main: list, lineup, hidden, started } = groups(lg);
     const sec = document.createElement('section');
     sec.className = 'league';
-    const visible = [], hidden = [];
-    for (const p of lg.rows) {
-      const id = `${lg.id}:${p.pid}`;
-      if (lg.lockIn && locked.has(id)) hidden.push({ p, id, why: 'you marked locked', undo: 'locked' });
-      else if (p.autoLock && !unhide.has(id)) hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
-      else visible.push({ p, id });
-    }
-    // Once a game tips off (live or final) the player can't be changed, so he's greyed out.
-    const left = visible.filter((v) => v.p.game.state === 'pre' && !started.has(v.id)).length;
+    // Once a game tips off (live or final) nothing can change, so the row is greyed out.
+    const left = list.filter((v) => v.p.game.state === 'pre' && !started.has(v.id)).length;
     sec.innerHTML = `<h2><span>${esc(lg.name)}${lg.lockIn ? '' : '<span class="tag">not lock-in</span>'}</span>
       <span class="count">${left} to go</span></h2>`;
 
-    if (!visible.length) sec.insertAdjacentHTML('beforeend', '<div class="empty">Nobody to play today.</div>');
-    for (const { p, id } of visible) {
-      const row = document.createElement('div');
+    if (!list.length) sec.insertAdjacentHTML('beforeend', '<div class="empty">Nothing to decide today.</div>');
+    for (const { p, id } of list) {
       const over = p.game.state !== 'pre';
-      row.className = 'p' + (over ? ' over' : started.has(id) ? ' done' : '');
-      const tip = `${p.game.tip.getHours() % 12 || 12}:${String(p.game.tip.getMinutes()).padStart(2, '0')}`;
-      const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'
-        : p.game.state === 'post' ? '<span class="badge final">FINAL</span>' : '';
-      const inj = p.info.injury_status ? `<span class="badge inj">${esc(p.info.injury_status)}</span>` : '';
-      row.innerHTML = `<input type="checkbox" ${started.has(id) ? 'checked' : ''} ${over ? 'disabled' : ''} aria-label="started or skipping">
-        <span class="t">${tip}</span>
-        <span class="name"><b>${esc(p.info.first_name || '')} ${esc(p.info.last_name || '')}</b>${esc(p.team)}${p.starter ? ' · in lineup' : ''}${badge}${inj}</span>
-        ${lg.lockIn ? '<button class="lock" title="Mark locked for the week">🔒</button>' : '<span></span>'}`;
+      const row = playerRow(p, {
+        cls: over ? 'over' : started.has(id) ? 'done' : '',
+        check: `<input type="checkbox" ${started.has(id) ? 'checked' : ''} ${over ? 'disabled' : ''}
+          aria-label="${p.decide ? 'letting it ride' : 'played him or passed'}">`,
+        lock: p.decide ? '<button class="lock q" title="Tap once you have locked him in Sleeper">🔒?</button>' : '',
+        extra: p.decide ? ` · holds ${p.holds}` : '',
+      });
       row.querySelector('input').onchange = (e) => { toggleIn(keyStarted(), id, e.target.checked); render(leagues); };
       const lb = row.querySelector('.lock');
       if (lb) lb.onclick = () => { toggleIn(keyLocked(), id, true); render(leagues); };
       sec.appendChild(row);
+    }
+
+    if (lineup.length) {
+      const d = document.createElement('details');
+      d.className = 'lineup';
+      d.open = openLineups.has(lg.id);
+      d.ontoggle = () => { d.open ? openLineups.add(lg.id) : openLineups.delete(lg.id); };
+      d.innerHTML = `<summary>In lineup (${lineup.length})</summary>`;
+      for (const { p, id } of lineup) {
+        const row = playerRow(p, {
+          cls: p.game.state !== 'pre' ? 'over' : '',
+          check: '<span></span>',
+          lock: lg.lockIn ? '<button class="lock" title="Mark locked for the week">🔒</button>' : '',
+          extra: '',
+        });
+        const lb = row.querySelector('.lock');
+        if (lb) lb.onclick = () => { toggleIn(keyLocked(), id, true); render(leagues); };
+        d.appendChild(row);
+      }
+      sec.appendChild(d);
     }
 
     if (hidden.length) {
@@ -217,6 +255,56 @@ function render(leagues) {
   }
 }
 
+// One player row: [checkbox] time  Name 🔒?
+//                                   TEAM vs OPP · holds 23.5 LIVE GTD
+function playerRow(p, { cls, check, lock, extra }) {
+  const row = document.createElement('div');
+  row.className = `p ${cls}`;
+  const badge = p.game.state === 'in' ? '<span class="badge live">LIVE</span>'
+    : p.game.state === 'post' ? '<span class="badge final">FINAL</span>' : '';
+  const inj = p.info.injury_status ? `<span class="badge inj">${esc(p.info.injury_status)}</span>` : '';
+  row.innerHTML = `${check}<span class="t">${tipTime(p.game.tip)}</span>
+    <span class="name"><span class="top"><b>${esc(fullName(p))}</b>${lock}</span>
+    ${esc(p.team)} ${esc(p.game.vs)}${esc(extra)}${badge}${inj}</span>`;
+  return row;
+}
+
+// Plain text of today's main lists, for pasting into Notes:
+//   8:00 Tyler Herro vs DET 🔒? 23.5 GTD
+function notesText() {
+  const out = [new Date().toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })];
+  for (const lg of lastLeagues) {
+    const { main: list, started } = groups(lg);
+    const lines = list
+      .filter(({ p, id }) => p.game.state === 'pre' && !started.has(id))
+      .map(({ p }) => [tipTime(p.game.tip), fullName(p), p.game.vs,
+        p.decide ? `🔒? ${p.holds}` : '', p.info.injury_status || ''].filter(Boolean).join(' '));
+    if (lines.length) out.push('', lg.name, ...lines);
+  }
+  return out.length > 1 ? out.join('\n') : `${out[0]}\n\nNothing to decide today.`;
+}
+
+async function copyForNotes() {
+  const text = notesText();
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied ✓ Paste into Notes');
+  } catch {
+    // Clipboard blocked: show the text so it can be selected by hand.
+    $('copyText').value = text;
+    $('copyBox').hidden = false;
+    $('copyText').select();
+  }
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, 2000);
+}
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function showSetup() {
@@ -233,5 +321,7 @@ $('setup').onsubmit = (e) => {
 };
 $('settings').onclick = () => { $('setup').hidden ? showSetup() : ($('setup').hidden = true); };
 $('refresh').onclick = load;
+$('copy').onclick = copyForNotes;
+$('copyClose').onclick = () => { $('copyBox').hidden = true; };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx) load(); });
 load();

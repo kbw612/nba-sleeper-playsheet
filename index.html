@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Play Sheet</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
@@ -20,6 +20,7 @@
     <div id="sub" class="muted"></div>
   </div>
   <div class="actions">
+    <button id="copy" aria-label="Copy for Notes">📋</button>
     <button id="refresh" aria-label="Refresh">↻</button>
     <button id="settings" aria-label="Settings">⚙︎</button>
   </div>
@@ -31,9 +32,16 @@
   <button type="submit">Save</button>
 </form>
 
+<div id="copyBox" hidden>
+  <div class="muted">Copying was blocked. Select all and copy:</div>
+  <textarea id="copyText" rows="10" readonly></textarea>
+  <button id="copyClose" type="button">Done</button>
+</div>
+
 <div id="status" class="muted"></div>
 <main id="sheet"></main>
+<div id="toast" hidden></div>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

@@ -34,17 +34,26 @@ section.league h2 {
 section.league h2 .count { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .tag { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; margin-left: 6px; }
 
-.p { display: grid; grid-template-columns: 30px 48px 1fr auto; column-gap: 10px; align-items: center; gap: 6px;
+.p { display: grid; grid-template-columns: 30px 48px 1fr; column-gap: 10px; align-items: center;
      padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .p:last-child { border-bottom: 0; }
 .p input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 .p .t { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .p .name { font-size: 12px; color: var(--muted); min-width: 0; }
-.p .name b { display: block; color: var(--text); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p .name .top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.p .name b { color: var(--text); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .p.done { opacity: .4; }
 .p.done b { text-decoration: line-through; }
-.p.over > :not(.lock) { opacity: .35; }
-.lock { font-size: 15px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 8px; padding: 3px 7px; }
+.p.over { opacity: .35; }
+.lock { flex: none; font-size: 12px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 7px; padding: 1px 6px; }
+.lock.q { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+details.lineup summary { color: var(--text); font-weight: 600; }
+
+#copyBox { background: var(--card); border-radius: 14px; padding: 12px; margin: 8px 0; display: grid; gap: 8px; }
+#copyBox textarea { font: 13px/1.4 ui-monospace, Menlo, monospace; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 8px; }
+#copyBox button { font: inherit; border: 0; border-radius: 10px; padding: 8px; background: var(--accent); color: #fff; }
+#toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
+         background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 20px; font-size: 14px; font-weight: 600; }
 .badge { font-size: 11px; font-weight: 700; margin-left: 4px; }
 .badge.live { color: var(--live); }
 .badge.inj { color: var(--warn); }

@@ -7,13 +7,20 @@ your leagues, sorted by tip-off time (6:00, 7:30, ...).
 - Pulls leagues, rosters and this week's lineup scores from Sleeper's
   public API, per-game stats from Sleeper's stats feed, and tip times from
   ESPN's scoreboard. No server, no login: it all runs in the browser.
-- Lists every player whose team plays today (skips IR and taxi). Players
-  whose game is live or over stay on the list, greyed out with the checkbox off.
-- **Checkbox**: started / not playing (greys the row out for today).
-- **🔒**: mark a player locked for the week (hides him until next week).
-- **Auto-hidden**: a lineup player whose slot still shows an earlier game's
-  score although he has played since is treated as locked. Open
-  "hidden as locked" to see why, and tap Show to bring him back.
+- Each league shows one list, sorted by tip time, of the players that need
+  you today:
+  - **Bench players** who play today. Checkbox = played him or passed.
+  - **Lock decisions** (🔒? after the name): a lineup player who plays today
+    and whose slot still holds an earlier game's score (`holds 23.5`). Tap
+    🔒? once you've locked him in Sleeper; tick the checkbox to let it ride.
+  - Rows grey out once the game tips off. Each row shows the opponent:
+    `vs DET` (home) or `@ MIL` (away).
+- **In lineup** (collapsed): lineup players with nothing to decide.
+- **Hidden as locked**: players you marked 🔒, and lineup players whose slot
+  kept an earlier score after they played again. Tap Show to undo.
+- **📋 Copy for Notes**: copies today's lists as plain text for a Notes
+  document, e.g. `8:00 Tyler Herro vs DET 🔒? 23.5 GTD`.
+- Skips IR and taxi players.
 - Your username and checkboxes are saved on the phone only (localStorage).
 
 ## Run locally
