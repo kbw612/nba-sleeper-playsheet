@@ -27,3 +27,9 @@ Then open http://localhost:8090.
 ## Install on iPhone
 
 Open the GitHub Pages URL in Safari → Share → Add to Home Screen.
+
+## Deploying a change
+
+GitHub Pages lets browsers keep files for 10 minutes. When `app.js` or
+`style.css` changes, bump the `?v=` number on both links in `index.html` so
+phones fetch the new copy.
