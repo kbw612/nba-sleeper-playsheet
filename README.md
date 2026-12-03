@@ -24,7 +24,13 @@ your leagues, sorted by tip-off time (6:00, 7:30, ...).
   document: the players still to act on (e.g.
   `8:00 Tyler Herro vs DET 🔒? 23.5 GTD`, or `No one to play tonight`),
   followed by that league's notes.
-- Skips IR and taxi players.
+- Skips IR-slot and taxi players, and bench players ruled out (Out, IR,
+  suspended).
+- Sleeper shows a player's latest game score in whatever slot he is in now,
+  even if he was on the bench for that game. So the page remembers, on the
+  phone, whether each player was in your lineup during his games (recorded
+  whenever the page is open while his game is live), and skips 🔒? for a
+  score earned on the bench. With no record yet it still asks.
 - Your username and checkboxes are saved on the phone only (localStorage).
 
 ## Run locally

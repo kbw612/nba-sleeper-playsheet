@@ -29,6 +29,8 @@ function etDate(d = new Date()) {
 
 const score = (stats, sc) => Object.entries(stats || {}).reduce((s, [k, v]) => s + (sc[k] || 0) * v, 0);
 const near = (a, b) => Math.abs(a - b) < 0.01;
+// Injury statuses that mean he won't play today.
+const OUT = new Set(['Out', 'IR', 'Sus', 'Suspended', 'NA']);
 
 // Persistent per-device state.
 let ctx = null; // { today, season, week }
@@ -136,6 +138,7 @@ function buildLeague(league, roster, m, byPlayer, games) {
   const slotPts = {};
   (m.starters || []).forEach((pid, i) => { slotPts[pid] = (m.starters_points || [])[i] ?? 0; });
 
+  const seen = store.get('lineupSeen', {});
   const rows = [];
   for (const pid of roster.players || []) {
     if (skip.has(pid)) continue;
@@ -144,9 +147,24 @@ function buildLeague(league, roster, m, byPlayer, games) {
     const g = games[bp.team];
     if (!g) continue; // not playing today
     const p = { pid, info: bp.info, team: bp.team, game: g, starter: pid in slotPts, holds: slotPts[pid] ?? 0 };
-    // Lock decision: in the lineup, hasn't tipped off, and his slot holds an earlier game's
-    // score. That score stays until he tips off unless you lock it first.
-    p.decide = lockIn && p.starter && g.state === 'pre' && p.holds !== 0;
+    p.out = OUT.has(p.info.injury_status);
+
+    // Sleeper shows a player's latest game score in whatever slot he is in now, even if he
+    // was on the bench for that game. So remember, per game, whether he was in the lineup:
+    // recorded when the page is open while his game is live (his spot can't change then),
+    // or after it ends if nothing was recorded yet (he could have been moved by then).
+    const key = `${league.league_id}:${pid}`;
+    const day = (seen[key] ||= {});
+    if (g.state === 'in' || (g.state === 'post' && !(ctx.today in day))) day[ctx.today] = p.starter;
+    const lastPlayed = bp.games
+      .filter((r) => r.date < ctx.today && r.stats && Object.keys(r.stats).length)
+      .map((r) => r.date).sort().pop();
+    const benchScore = lastPlayed && seen[key]?.[lastPlayed] === false;
+
+    // Lock decision: in the lineup, hasn't tipped off, not ruled out, and his slot holds a
+    // score from an earlier game he played in the lineup. That score stays until he tips
+    // off unless you lock it first.
+    p.decide = lockIn && p.starter && g.state === 'pre' && p.holds !== 0 && !p.out && !benchScore;
 
     // Auto-lock: the slot still shows an earlier game's score even though he has played since.
     if (lockIn && p.starter && slotPts[pid] !== 0) {
@@ -161,6 +179,14 @@ function buildLeague(league, roster, m, byPlayer, games) {
     }
     rows.push(p);
   }
+  // Keep about two weeks of lineup history.
+  const cutoff = etDate(new Date(Date.now() - 14 * 864e5));
+  for (const k of Object.keys(seen)) {
+    for (const d of Object.keys(seen[k])) if (d < cutoff) delete seen[k][d];
+    if (!Object.keys(seen[k]).length) delete seen[k];
+  }
+  store.set('lineupSeen', seen);
+
   rows.sort((a, b) => a.game.tip - b.game.tip || (a.info.last_name || '').localeCompare(b.info.last_name || ''));
   return { id: league.league_id, name: league.name.trim(), lockIn, rows };
 }
@@ -178,6 +204,7 @@ function groups(lg) {
     const id = `${lg.id}:${p.pid}`;
     if (lg.lockIn && locked.has(id)) g.hidden.push({ p, id, why: 'you marked locked', undo: 'locked' });
     else if (p.autoLock && !unhide.has(id)) g.hidden.push({ p, id, why: `auto: ${p.autoLock}`, undo: 'auto' });
+    else if (p.out && !p.starter) continue; // ruled out and on the bench: nothing to do
     else if (!p.starter || p.decide) g.main.push({ p, id });
     else g.lineup.push({ p, id });
   }
@@ -190,6 +217,8 @@ const openLineups = new Set(); // which "In lineup" lists are expanded (this vis
 function render(leagues) {
   lastLeagues = leagues;
   const main = $('sheet');
+  const y = window.scrollY; // rebuilding the list would otherwise jump to the top
+  main.style.minHeight = `${main.offsetHeight}px`;
   main.innerHTML = '';
 
   for (const lg of leagues) {
@@ -265,6 +294,8 @@ function render(leagues) {
     main.appendChild(sec);
     grow();
   }
+  main.style.minHeight = '';
+  window.scrollTo(0, y);
 }
 
 // One player row: [checkbox] time  Name 🔒?
